@@ -1,7 +1,6 @@
 import math
 import os
 
-import numpy as np
 import pytest
 
 from spvqa.data.depth import (
@@ -11,6 +10,8 @@ from spvqa.data.depth import (
     mean_depth_over_mask,
     register_depth_estimator,
 )
+
+np = pytest.importorskip("numpy")
 
 WEIGHTS = os.path.join(os.environ.get("SPATIAL_DATA_ROOT", r"C:\data\spatial"), "weights", "hf")
 
