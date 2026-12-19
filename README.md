@@ -7,6 +7,13 @@ Labels come from a COCO instance-segmentation detector plus a monocular depth es
 relation rules (left/right, above/below, front/behind). Any metric measures agreement with those rules,
 not real-world correctness.
 
+## Relation to prior work
+
+This is an independent extension of the pipeline described in G. Papadopoulos, P. Drakoulis, A. Ntovas,
+A. Doumanoglou and D. Zarpalas, "SADAMB: Advancing Spatially-Aware Vision-Language Modeling Through Datasets,
+Metrics, and Benchmarks", *Computers* 2025, 14(10), 413, <https://doi.org/10.3390/computers14100413>. The relation
+rules are re-implemented, and the detector and depth model differ, so results are not comparable with the paper's.
+
 ## Results (2026-12-18)
 
 Model: `Salesforce/blip-vqa-base`, vision encoder frozen, fp16, 5 epochs, one RTX 3060 12 GB (about 45 min of training).

@@ -45,7 +45,7 @@ GPT-2, ViT-base, BLIP, COCO.
 - Weights and geometry targets are defaults chosen by the implementer, not tuned facts: TODO(author) confirm.
 - Front/behind cannot be balanced from annotations (needs depth); the overlap tag is its proxy.
 
-## Relation rules (re-implementation of the original pipeline)
+## Relation rules (re-implementation of the original pipeline; paper cited in README.md)
 Pure functions in `src/*/data/relations.py`; thresholds in `configs/default.yaml` (`relations:`), not silently changed.
 - Objects: detector score >= 0.45 (`min_score`) and box area <= 0.9 of the image (`max_box_frac`); the 4 largest by
   mask area (`n_big_items`). The original comment said 80% but its code used 0.9; 0.9 is kept and configurable.
