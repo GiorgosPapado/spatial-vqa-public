@@ -1,0 +1,87 @@
+# Non-secret tunables. ${VAR:-default} is expanded from the environment at load time.
+data_root: ${SPATIAL_DATA_ROOT:-~/spatial-data}   # holds annotations/ images/ weights/ work/ (outside git)
+seed: 42
+detector:
+  name: torchvision_maskrcnn_v2   # swap by registering another Detector backend
+  score_threshold: 0.35   # the original YOLO ran at conf 0.35; relations.min_score then filters at 0.6
+  mask_threshold: 0.5
+depth:
+  name: hf_zoedepth_nyu_kitti
+  model_id: Intel/zoedepth-nyu-kitti   # MIT per model card
+  revision: f364d4c7936e91f465abba182208dd68142bf0ca   # HF commit SHA (head on 2026-12-12; null = latest, not reproducible)
+  dtype: fp32          # fp16 exceeded tolerance (NaN / metres-level differences) on the sanity images
+  device: null         # null = cuda if available else cpu
+relations:   # thresholds carried over from the original pipeline; to be re-validated
+  n_big_items: 4
+  min_score: 0.6
+  max_box_frac: 0.9   # original comment said 80% but the code used 0.9
+  depth_close: 3.8
+  depth_diff: 1.5
+  contain_iom: 0.8    # intersection / smaller box area; at or above it no left/right/above/below
+  overlap: 0.325
+  far: 3.2
+model:
+  name: Salesforce/blip-vqa-base   # BSD-3-Clause (license field of the model card, checked 2026-11-08)
+  revision: 787b3d35d57e49572baabd22884b3d5a05acf072   # HF commit SHA (head on 2026-12-12; null = latest, not reproducible)
+train:
+  smoke_images: 50
+  smoke_epochs: 1
+  # full-run scale: TODO(author) decide after the smoke run
+  recipe: optimized        # original_style | optimized, see docs/TRAINING_HANDOVER.md (smoke run)
+  seed: null               # null = top-level seed
+  epochs: 1
+  lr: 4.0e-5               # as in the original
+  weight_decay: 0.01       # AdamW default, as in the original
+  lr_schedule: warmup_cosine   # warmup_cosine (per optimizer step) | exponential (per epoch, as in the original)
+  warmup_frac: 0.03        # warmup_cosine: share of all optimizer steps spent warming up linearly
+  lr_gamma: 0.9            # exponential only: ExponentialLR gamma per epoch, as in the original
+  precision: fp16          # fp16 | bf16 | fp32 | auto (auto = bf16 where supported); fp16 as in the original
+  grad_accum: 1
+  grad_clip: null
+  gradient_checkpointing: false
+  gpu_memory_fraction: null   # e.g. 0.95: cap torch's allocator so exceeding dedicated VRAM raises OOM instead of spilling
+  num_workers: 0
+  max_steps: null
+  save_every: 0            # optimizer steps between resume.pt writes (0 = only at the end)
+  save_resume: true
+  augment:                 # train loader only (val/evaluate/infer never flip); see docs/DATA_CARD.md
+    hflip_p: 0.0           # chance per image per epoch of a left-right mirror with left/right swapped in the text;
+                           # 0 = off (and left out of the resume/config hashes); >0 changes both hashes
+  qa_mix:                  # train only: seeded downsampling of what_is_there/count_* (val and test untouched)
+    min_spatial_frac: 0.5  # what_relation + where + yes_no must be at least this share of the training pairs
+  recipes:
+    original_style:        # reproduces the inefficiencies of the original script on purpose
+      batch_size: 6        # QA pairs; one 384px vision pass per pair
+      q_len: 250           # questions padded to this length
+      freeze_vision: false # answers padded to the tokenizer default (512), pad ids kept in the labels
+      lr_schedule: exponential   # original: ExponentialLR per epoch; first decoder token stays [CLS] (see loss.py)
+    optimized:
+      images_per_batch: 4  # all QA pairs of an image share one vision pass
+      q_cap: 32            # token caps (with special tokens); truncation is checked and refused, never silent
+      a_cap: 32
+      freeze_vision: true
+subset:   # annotation-only selection, see src/*/data/subset.py; weights and targets are defaults, not tuned facts
+  n_train: 20000
+  n_val: 2000
+  min_side: 320
+  min_instances: 2
+  max_instances: 6
+  min_area_frac: 0.01
+  max_box_frac: 0.8
+  max_total_instances: 12
+  class_cap_frac: 0.25
+  max_per_multiset: 10
+  class_scale: 10.0
+  w_class: 1.0
+  w_pair: 1.0
+  w_geom: 1.0
+  w_quality: 0.2
+  geometry_targets: {left_right: 0.5, above_below: 0.4, overlap: 0.35, same_class: 0.25}   # TODO(author) confirm
+infer:
+  rules_route: leftright   # leftright: left/right yes_no + what_relation and all 'where' go to the rules; spatial: all
+                           # yes_no/where/what_relation; off: BLIP only. `infer --route` overrides per call.
+qa:
+  max_where_clauses: 3     # clauses in the single answer to 'Where is the X?'
+  max_yesno_pairs: 2       # up to this many Yes and as many No per image
+  require_relations: true
+  counts_need_complete: true   # skip count questions when detected objects were dropped

@@ -1,0 +1,19 @@
+# Constraints for the `ml` extra on the training PC (CUDA 12.6 wheels).
+# Source: `pip install --dry-run` resolution on 2026-12-12 (Windows, CPython 3.13.9) against
+#   --index-url https://download.pytorch.org/whl/cu126 --extra-index-url https://pypi.org/simple
+# NOT a `pip freeze` of a working environment and NOT resolved on Python 3.12 or on the training PC.
+# After the first successful install there, replace this file with `pip freeze` output (minus the editable
+# spatial-vqa line) and re-run the tests.
+#   pip install -c constraints/ml-cu126.txt -e ".[dev,ml]" --index-url https://download.pytorch.org/whl/cu126 --extra-index-url https://pypi.org/simple
+torch==2.14.1
+torchvision==0.29.1
+transformers==5.22.2
+accelerate==1.15.0
+timm==1.0.31
+numpy==2.5.4
+pillow==13.0.0
+scipy==1.18.1
+scikit-learn==1.10.0
+safetensors==0.8.0
+tokenizers==0.23.3
+huggingface_hub==2.7.0
