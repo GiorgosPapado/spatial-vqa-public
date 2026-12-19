@@ -1,13 +1,13 @@
 # Evaluation plan: spatial-vqa
 
-Status: skeleton, nothing evaluated.
+Status: one model evaluated on val and once on test (2026-12-18). The hand-checked set is not built yet.
 
 - Held-out COCO val images only; split manifest must show no overlap with training images.
 - Ground truth: the same rules (measures agreement with rule-based labels, not truth) plus a small hand-checked
   set (not built yet), labels flagged by who produced them.
 - Reported: per-relation accuracy with bootstrap CIs, always-"right" baseline, majority-answer baseline,
   exact match; out-of-template inputs reported as out-of-distribution.
-- Results: none yet.
+- Results: see `evaluation/results-2026-12-18.md` (agreement with rule labels, not real-world accuracy).
 
 ## Commands (implemented)
 
