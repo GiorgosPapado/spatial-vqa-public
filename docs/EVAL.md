@@ -4,7 +4,7 @@ Status: skeleton, nothing evaluated.
 
 - Held-out COCO val images only; split manifest must show no overlap with training images.
 - Ground truth: the same rules (measures agreement with rule-based labels, not truth) plus a small hand-checked
-  set (n = TODO(author)), labels flagged by who produced them.
+  set (not built yet), labels flagged by who produced them.
 - Reported: per-relation accuracy with bootstrap CIs, always-"right" baseline, majority-answer baseline,
   exact match; out-of-template inputs reported as out-of-distribution.
 - Results: none yet.

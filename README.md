@@ -46,6 +46,10 @@ Known limits:
 
 Details: `docs/evaluation/results-2026-12-18.md`, `docs/evaluation/leftright-router.md`, `docs/MODEL_CARD.md`.
 
+## Next steps
+
+See [docs/ROADMAP.md](docs/ROADMAP.md).
+
 ## Quick start
 
 ```bash
@@ -94,9 +98,10 @@ scripts/prepublish_check.py  scan for secrets, personal paths, attribution, larg
 - This repository: MIT (see `LICENSE`). It contains no images or model weights.
 - BLIP (`Salesforce/blip-vqa-base`): BSD-3-Clause per its model card. ZoeDepth (`Intel/zoedepth-nyu-kitti`): MIT per
   its model card.
-- COCO: images carry their individual Flickr licences; annotations are CC BY 4.0 per the COCO site. Check these
-  for your own use.
-- Detector: torchvision code is BSD-3-Clause; the terms of the pretrained weights have not been verified.
+- COCO: annotations CC BY 4.0. The COCO Consortium does not own the image copyrights; use of the images must follow
+  the Flickr Terms of Use.
+- torchvision: code BSD-3-Clause. Its README says pretrained weights may carry terms derived from their training data,
+  and that checking permission for your use is your responsibility.
 
 ## Conventions
 

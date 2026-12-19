@@ -26,7 +26,7 @@ model:
 train:
   smoke_images: 50
   smoke_epochs: 1
-  # full-run scale: TODO(author) decide after the smoke run
+  # full-run scale: untuned default
   recipe: optimized        # original_style | optimized, see docs/TRAINING_HANDOVER.md (smoke run)
   seed: null               # null = top-level seed
   epochs: 1
@@ -76,7 +76,7 @@ subset:   # annotation-only selection, see src/*/data/subset.py; weights and tar
   w_pair: 1.0
   w_geom: 1.0
   w_quality: 0.2
-  geometry_targets: {left_right: 0.5, above_below: 0.4, overlap: 0.35, same_class: 0.25}   # TODO(author) confirm
+  geometry_targets: {left_right: 0.5, above_below: 0.4, overlap: 0.35, same_class: 0.25}   # untuned defaults
 infer:
   rules_route: leftright   # leftright: left/right yes_no + what_relation and all 'where' go to the rules; spatial: all
                            # yes_no/where/what_relation; off: BLIP only. `infer --route` overrides per call.

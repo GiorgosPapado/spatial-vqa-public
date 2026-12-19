@@ -22,8 +22,8 @@ Status: one model trained and evaluated (`docs/evaluation/results-2026-12-18.md`
   other senses (for example "right now") are refused too. A 40-answer hand check (one AI judge, val
   images) found 31 correct, 6 detector errors (a queried box was not the named object), 3 unclear and 0 rule
   errors; small sample, see `docs/evaluation/leftright-router.md`.
-- Intended use: TODO(author)
+- Intended use: research on visual question answering over rule-derived spatial relations.
 - Out of scope: any real-world spatial reasoning guarantee.
 - Base-model licences: BLIP: BSD-3-Clause per its model card.
 - Metrics: agreement with rule labels only, see `docs/evaluation/results-2026-12-18.md`. No real-world accuracy claims.
-- Limitations and biases: TODO(author)
+- Limitations and biases: labels are detector and depth-model output; left/right is at chance (above); biases not analysed.

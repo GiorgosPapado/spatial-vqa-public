@@ -8,7 +8,6 @@ recorded too, after the same verification).
 
     python scripts/fetch_images.py --root "$SPATIAL_DATA_ROOT" [--test-manifest PATH] [--splits train val test]
 
-Shared with spatial-captioning: keep the two copies identical.
 """
 
 from __future__ import annotations

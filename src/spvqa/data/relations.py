@@ -1,6 +1,7 @@
 """Spatial relation rules on plain data (boxes, mask area, mean depth, class name). No torch, numpy or PIL.
 
-Re-implementation of the rules of the original pipeline (see docs/DATA_CARD.md for the differences):
+Re-implementation of the rules described in the SADAMB paper
+(https://doi.org/10.3390/computers14100413); see docs/DATA_CARD.md for the differences:
 
 * keep objects with score >= min_score whose box covers at most max_box_frac of the image;
 * keep the n_big_items largest of those by mask area;
