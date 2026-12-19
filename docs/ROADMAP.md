@@ -8,9 +8,20 @@ Test macro exact match is 0.545, well above the text-only baseline (0.301). Left
 training attempts, `where` scores 0.10 and `what_is_there` 0.32. The test set has been used once, so judge every
 change below on val, and draw a new test split before reporting a new held-out number.
 
+## Next step: overfit test for left/right
+
+Question: can the model learn left/right from a few hundred images at all? Needs a GPU. Not run yet.
+
+1. Label about 300 train images into a new folder: `python -m spvqa prepare-data --images <train images> --split train --limit 300 --out <data root>/work/overfit_train`.
+2. Train on them: `python -m spvqa train --data <data root>/work/overfit_train --images <train images> --out runs/overfit --set epochs=40` (a starting value, untuned).
+3. Score the **training** questions. `evaluate` refuses train data, so this needs a short script around the answer generation and metrics in `src/spvqa/evaluation/`.
+4. Read exact match for left and right questions on those images:
+   - High: the pipeline can carry the signal. Work on generalisation.
+   - Low while other relations are high: repeat with `--set freeze_vision=false`, then try position information as input.
+   - All low: suspect a bug in the targets, training or decoding. Fix that first.
+
 ## 1. Left/right
 
-- Overfit a few hundred left/right questions. If that fails, suspect the pipeline rather than scale.
 - Check whether the answer changes when the image is mirrored, and whether the two named objects are attended to.
 - Try an input that carries position: detected boxes, coordinate channels or region features. Report it as a
   separate system, since it sees part of what made the labels.
