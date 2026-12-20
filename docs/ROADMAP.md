@@ -45,4 +45,8 @@ Question: can the model learn left/right from a few hundred images at all? Needs
 - Implement `export-onnx` and check that CPU output matches PyTorch.
 - Try your own photos. COCO-trained parts may do worse on them, so hand-check before relying on the output.
 
+## 5. Release the labels
+
+- Publish the question-answer labels as a dataset. Steps: [DATASET_RELEASE.md](DATASET_RELEASE.md).
+
 Check the model and data terms in the README before sharing weights or using this commercially.
