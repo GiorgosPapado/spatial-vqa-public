@@ -11,8 +11,19 @@ PIPELINE_KEYS = ("detector", "depth", "relations", "qa", "seed")
 
 
 def pipeline_config(cfg: dict[str, Any]) -> dict[str, Any]:
-    """The dict prepare-data hashes into the labels manifest (config_sha256)."""
-    return {k: cfg.get(k) for k in PIPELINE_KEYS}
+    """The dict prepare-data hashes into the labels manifest (config_sha256). qa.unique_ignore 'none' is left out,
+    so format version "1" keeps the hash it had; any other value adds the QA format version."""
+    from .data.qa import format_version
+
+    out = {k: cfg.get(k) for k in PIPELINE_KEYS}
+    if "unique_ignore" in (out["qa"] or {}):
+        qa = dict(out["qa"])
+        if qa["unique_ignore"] == "none":
+            del qa["unique_ignore"]
+        else:
+            qa["format_version"] = format_version(qa["unique_ignore"])
+        out["qa"] = qa
+    return out
 
 
 def pipeline_config_sha256(cfg: dict[str, Any]) -> str:

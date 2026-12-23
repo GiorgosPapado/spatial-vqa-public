@@ -83,7 +83,10 @@ def full_config_sha256(
     cfg: dict[str, Any], tcfg: dict[str, Any], seed: int, model_name: str, revision: str | None = None
 ) -> str:
     """Provenance hash over the train config (run-control keys left out) and the label-pipeline sections."""
+    from ..pipeline import pipeline_config
+
     parts = {k: cfg.get(k) for k in FULL_CONFIG_SECTIONS}
+    parts["qa"] = pipeline_config(cfg)["qa"]  # unique_ignore 'none' is left out, as in the labels hash
     if revision:
         parts["model_revision"] = revision
     blob = json.dumps(
@@ -222,21 +225,26 @@ def train(
     cfg: dict[str, Any],
     data_root: Path,
     *,
-    data_dir: Path,
-    images_dir: Path,
+    data_dir: Path | list[Path],
+    images_dir: Path | list[Path],
     out_dir: Path,
     val_data_dir: Path | None = None,
     val_images_dir: Path | None = None,
     recipe: str | None = None,
     overrides: dict[str, Any] | None = None,
-    manifests: dict[str, Path] | None = None,
+    manifests: dict[str, Path | list[Path]] | None = None,
+    exclude_lists: list[Path] | None = None,
 ) -> dict[str, Any]:
+    """data_dir / images_dir: one prepare-data folder and its images, or matching lists of several. exclude_lists:
+    near-duplicate lists whose train images are left out (val is not touched)."""
     import torch
     from transformers import BlipForQuestionAnswering, BlipProcessor
 
+    from ..data.near_dup import check_addon_lists
+    from ..data.qa import check_same_label_version
     from . import loop
     from .augment import MIRROR_VERSION, mirror_pair
-    from .data import data_manifest_sha256, read_qa
+    from .data import read_qa, read_train_sources
     from .loss import LOSS_VERSION, grouped_loss
     from .mix import cap_question_mix
 
@@ -253,9 +261,14 @@ def train(
         raise ValueError("give both --val-data and --val-images, or neither")
     processor = BlipProcessor.from_pretrained(model_name, cache_dir=cache, revision=revision)
     tok = processor.tokenizer
-    qa = read_qa(data_dir)
+    if isinstance(data_dir, list) and len(data_dir) > 1:  # add-on folders: held-out duplicates must be out
+        subsets = (manifests or {}).get("train") or []
+        check_addon_lists(exclude_lists or [], subsets if isinstance(subsets, list) else [subsets], data_root)
+    sources = read_train_sources(data_dir, images_dir, exclude_lists or [])
+    qa, images_dir = sources.qa, sources.images_dir
     if not qa:
-        raise ValueError(f"no QA pairs in {data_dir / 'qa.jsonl'}")
+        raise ValueError(f"no QA pairs in {data_dir}")
+    check_same_label_version({"train": qa})
     p_flip = hflip_p(tcfg)  # validates the range before any model is loaded
     q_cap_tr = int(tcfg.get("q_len", 250)) if original else int(tcfg["q_cap"])
     a_cap_tr = tok.model_max_length if original else int(tcfg["a_cap"])
@@ -267,6 +280,7 @@ def train(
     if val_data_dir is not None and val_images_dir is not None:
         vqa = read_qa(val_data_dir)  # validation uses the grouped collate with these caps, whatever the recipe
         full_val = vqa
+        check_same_label_version({"train": qa, "val": full_val})  # before any model is loaded
         vqa = cap_val_images(vqa, tcfg.get("val_max_images"), seed)
         trunc["val"] = check_caps(tok, vqa, int(tcfg.get("q_cap", 32)), int(tcfg.get("a_cap", 32)), "val")
 
@@ -300,7 +314,7 @@ def train(
         def loss_fn(m, b):
             return grouped_loss(m, b, frozen)
 
-    data_sha = data_manifest_sha256(data_dir)
+    data_sha = sources.data_sha256
     cfg_sha = config_sha256(tcfg, seed, model_name, revision)
     extra = {
         "recipe": tcfg["recipe"],
@@ -324,6 +338,8 @@ def train(
         "full_config_sha256": full_config_sha256(cfg, tcfg, seed, model_name, revision),
         "model_revision": revision,
     }
+    if sources.info:  # several data folders or an exclusion list
+        extra["train_sources"] = sources.info
     validate = save_best = None
     if vqa is not None and val_images_dir is not None:
         validate = _make_validator(tcfg, processor, vqa, val_images_dir, device, seed)

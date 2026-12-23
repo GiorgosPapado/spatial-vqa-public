@@ -138,6 +138,12 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--root", required=True, help="data root (the SPATIAL_DATA_ROOT folder)")
     ap.add_argument("--test-manifest", default=None, help="test manifest (default <root>/splits/test_val2014.json)")
+    ap.add_argument(
+        "--test-folder",
+        default=None,
+        help="folder for the test images (default <root>/images/test2014); use a new one for a second test set, "
+        "its images_sha256.json lists only the fetched manifest",
+    )
     ap.add_argument("--splits", nargs="+", default=["train", "val", "test"], choices=["train", "val", "test"])
     args = ap.parse_args(argv)
     root = Path(args.root).expanduser()
@@ -146,7 +152,7 @@ def main(argv: list[str] | None = None) -> int:
         "val": (root / "work" / "subset_val.json", root / "images" / "val2014"),
         "test": (
             Path(args.test_manifest) if args.test_manifest else root / "splits" / "test_val2014.json",
-            root / "images" / "test2014",
+            Path(args.test_folder) if args.test_folder else root / "images" / "test2014",
         ),
     }
     rc = 0

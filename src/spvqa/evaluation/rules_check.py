@@ -14,6 +14,7 @@ from typing import Any
 from ..data.qa import QAConfig
 from ..data.qa_answer import answer_from_scene, scene_from_meta
 from ..data.qa_parse import ParsedQuestion, parse
+from ..data.relabel import drop_scores
 from ..data.relations import RULES_VERSION, RelationParams, relations_of
 from ..data.text import display_name
 from .flip_diag import check_val_only
@@ -104,7 +105,7 @@ def rules_check(
             n_missing_meta += 1
             got: str | None = None
         else:
-            ra = answer_from_scene(scene_from_meta(meta), q, params, qa_cfg)
+            ra = answer_from_scene(scene_from_meta(meta), q, params, qa_cfg, drop_scores(meta))
             got = ra.answer
         if got is not None and _norm(got) == _norm(r["answer"]):
             n_equal += 1
@@ -124,7 +125,7 @@ def rules_check(
         scene = scene_from_meta(meta)
         n_scenes += 1
         for q in _left_right_questions(scene):
-            ra = answer_from_scene(scene, q, params, qa_cfg)
+            ra = answer_from_scene(scene, q, params, qa_cfg, drop_scores(meta))
             coverage[_coverage_bucket(ra.reason, ra.status)] += 1
         stored = set(scene.relations)
         again = set(relations_of(scene.used, params))

@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import random
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, NamedTuple, Sequence
 
 import torch
 
 from .. import lineage
+from ..data.near_dup import load_excluded
+from ..data.qa import check_same_label_version
 from .augment import mirror_pair
 
 MANIFEST = "prepare_data.manifest.json"
@@ -23,6 +26,59 @@ def read_qa(data_dir: Path) -> list[dict]:
 def data_manifest_sha256(data_dir: Path) -> str:
     """sha256 of the prepare-data manifest, which itself pins the hash of every output file."""
     return lineage.file_sha256(data_dir / MANIFEST)
+
+
+class TrainSources(NamedTuple):
+    qa: list[dict]
+    images_dir: Path | dict[str, Path]  # one folder: the path; several: image_id -> folder
+    data_sha256: str
+    info: dict[str, Any] | None  # None with one folder and no exclusion list
+
+
+def _as_list(paths: Path | Sequence[Path] | None) -> list[Path]:
+    if paths is None:
+        return []
+    return [Path(paths)] if isinstance(paths, (str, Path)) else [Path(p) for p in paths]
+
+
+def read_train_sources(
+    data_dirs: Path | Sequence[Path],
+    images_dirs: Path | Sequence[Path] | None = None,
+    exclude_lists: Sequence[Path] = (),
+) -> TrainSources:
+    """The train rows of one or several prepare-data folders (each with its image folder, unless the images are not
+    needed: images_dirs None), minus the images the near-duplicate lists exclude from train. Folders must share one
+    label version and no image. With one folder and no list, rows and data hash are those of that folder."""
+    datas, images, lists = _as_list(data_dirs), _as_list(images_dirs), _as_list(exclude_lists)
+    if not datas or (images and len(images) != len(datas)):
+        raise ValueError(f"give one images folder per data folder, got {len(datas)} data and {len(images)} images")
+    parts = [read_qa(d) for d in datas]
+    check_same_label_version({f"train:{d}": rows for d, rows in zip(datas, parts)})
+    folder_of: dict[str, int] = {}
+    for n, rows in enumerate(parts):
+        for r in rows:
+            if folder_of.setdefault(r["image_id"], n) != n:
+                raise ValueError(f"image {r['image_id']} is in two train data folders: {datas}")
+    excluded = set().union(*(load_excluded(p, "train") for p in lists))
+    rows = [r for part in parts for r in part if r["image_id"] not in excluded]
+    if len(datas) > 1:
+        rows.sort(key=lambda r: r["image_id"])
+    images_dir: Any = images[0] if len(images) == 1 else None
+    if len(images) > 1:
+        images_dir = {image_id: images[n] for image_id, n in folder_of.items()}
+    if not images:  # rows only (evaluate fits the baselines on them): nothing to resume, no manifest needed
+        return TrainSources(rows, None, "", None)
+    if len(datas) == 1 and not lists:
+        return TrainSources(rows, images_dir, data_manifest_sha256(datas[0]), None)
+    shas = [data_manifest_sha256(d) for d in datas]
+    list_shas = [lineage.file_sha256(p) for p in lists]
+    info = {
+        "data_manifest_sha256": shas,
+        "exclusion_list_sha256": list_shas,
+        "n_images_excluded": len(excluded & set(folder_of)),
+    }
+    blob = json.dumps({"data": shas, "exclusions": list_shas}, sort_keys=True)
+    return TrainSources(rows, images_dir, hashlib.sha256(blob.encode()).hexdigest(), info)
 
 
 def group_by_image(qa: list[dict]) -> list[tuple[str, list[dict]]]:
@@ -55,11 +111,18 @@ def make_batches(n_items: int, batch_size: int, seed: int, epoch: int, shuffle: 
     return [order[i : i + batch_size] for i in range(0, n_items, batch_size)]
 
 
-def _load_pixels(image_processor: Any, images_dir: Path, image_id: str, flip: bool = False) -> torch.Tensor:
+def _image_folders(images_dir: Path | dict[str, Path]) -> Path | dict[str, Path]:
+    return images_dir if isinstance(images_dir, dict) else Path(images_dir)
+
+
+def _load_pixels(
+    image_processor: Any, images_dir: Path | dict[str, Path], image_id: str, flip: bool = False
+) -> torch.Tensor:
     """Pixels of one image. flip mirrors it left-right (PIL) before the processor, as evaluation.flip_diag does."""
     from PIL import Image
 
-    with Image.open(images_dir / f"{image_id}.jpg") as im:
+    folder = images_dir[image_id] if isinstance(images_dir, dict) else images_dir
+    with Image.open(folder / f"{image_id}.jpg") as im:
         im = im.convert("RGB")
         if flip:
             im = im.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
@@ -74,8 +137,8 @@ def _split_index(item: int | tuple[int, bool]) -> tuple[int, bool]:
 class PairDataset(torch.utils.data.Dataset):
     """One item per QA pair (original recipe: every pair carries its own image tensor)."""
 
-    def __init__(self, qa: list[dict], images_dir: Path, image_processor: Any):
-        self.qa, self.images_dir, self.proc = qa, Path(images_dir), image_processor
+    def __init__(self, qa: list[dict], images_dir: Path | dict[str, Path], image_processor: Any):
+        self.qa, self.images_dir, self.proc = qa, _image_folders(images_dir), image_processor
 
     def __len__(self) -> int:
         return len(self.qa)
@@ -96,9 +159,9 @@ class PairDataset(torch.utils.data.Dataset):
 class ImageDataset(torch.utils.data.Dataset):
     """One item per image with all of its QA pairs (grouped recipe: one image tensor per image)."""
 
-    def __init__(self, qa: list[dict], images_dir: Path, image_processor: Any):
+    def __init__(self, qa: list[dict], images_dir: Path | dict[str, Path], image_processor: Any):
         self.groups = group_by_image(qa)
-        self.images_dir, self.proc = Path(images_dir), image_processor
+        self.images_dir, self.proc = _image_folders(images_dir), image_processor
 
     def __len__(self) -> int:
         return len(self.groups)

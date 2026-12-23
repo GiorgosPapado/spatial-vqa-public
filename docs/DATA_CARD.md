@@ -44,6 +44,10 @@ BLIP: BSD-3-Clause per its model card.
 - The val subset is drawn from val2014 only; a check refuses any train/val overlap.
 - Weights and geometry targets are defaults chosen by the implementer, not tuned facts.
 - Front/behind cannot be balanced from annotations (needs depth); the overlap tag is its proxy.
+- Add-on selection (R3, `select-subset --exclude-manifest`, settings in `subset_expand`): the selection above stays
+  fixed and every other eligible train2014 image with 2-10 instances is added, with no multiset cap, layout dedup or
+  class cap; a 500-image val slice (7-10 instances) is drawn outside every manifest. New files only; nothing is labelled
+  yet. Counts and histograms: `docs/evaluation/addon-selection-r3-2026-12-23.md`.
 
 ## Relation rules (re-implementation of the original pipeline; paper cited in README.md)
 Pure functions in `src/*/data/relations.py`; thresholds in `configs/default.yaml` (`relations:`), not silently changed.
@@ -81,6 +85,13 @@ Changes against the original thresholds, decided 2026-12-12 (pre-training fixes,
 - (a) Same-class 'where is the X' ambiguity: a question naming a class is only asked when exactly one object of that
   class was detected (dropped ones included). 'Where is the X?' has one answer listing all relations to uniquely named
   anchors (max 3 clauses, canonical order); the original emitted several answers to one question.
+  QA format version (VQA only, `qa.unique_ignore`): "1" (`none`, the default, all existing labels) counts every
+  dropped detection against uniqueness; "2" ignores `low_score` drops (`low_score`, or only those under a floor with
+  `low_score_below_0.<n>`, relabel from raw records only). Version "2" records carry `qa_format_version` and
+  `unique_ignore`; never mix versions in one training set. `relabel` rebuilds labels from stored meta or raw records
+  into a new folder. Version "2" was **rejected**: the R1 hand check of floor 0.6 passed 51 of 100 rows against a bar
+  of 0.9 (AI single judge; `docs/evaluation/uniqueness-r1-handcheck-2026-12-23.md`), so format "1" stays the label
+  format. `prepare-data` and `infer` refuse score floors; training and evaluation refuse mixed versions.
 - (b) Counts are lower bounds when objects were dropped: every image records `n_detected`, `n_eligible`, `n_used`
   and each dropped object with a reason (low_score, big_box, not_top_n). 'What is there?' and counting questions are
   only generated when nothing was dropped. Objects the detector missed remain undetected: counts are still not truth.

@@ -393,23 +393,29 @@ def assert_disjoint(*splits: list[dict], names: tuple[str, ...] = ("train", "val
 
 
 def select_test(coco: dict[str, Any], val_images: list[dict], n_test: int, seed: int, cfg: SubsetConfig,
-                annotations_sha256: str | None = None) -> dict[str, Any]:
+                annotations_sha256: str | None = None, exclude: dict[str, list[dict]] | None = None) -> dict[str, Any]:
     """Seeded iid sample of n_test images from the eligible val2014 pool minus the val subset (same quality
-    filters as select_split, but no balancing: the test set mirrors the eligible distribution)."""
+    filters as select_split, but no balancing: the test set mirrors the eligible distribution). `exclude` maps a
+    name to the image entries of another manifest (an earlier test set); those images leave the pool too."""
     bad = [i["file_name"] for i in coco["images"] if "_val2014_" not in i["file_name"]][:3]
     if bad:
         raise ValueError(f"annotations do not look like val2014: {bad}")
     cands, stats = candidates_from_coco(coco, cfg)
-    taken_ids = {i["image_id"] for i in val_images}
-    taken_files = {i["file_name"] for i in val_images}
+    exclude = exclude or {}
+    taken = [*val_images, *(i for images in exclude.values() for i in images)]
+    taken_ids = {i["image_id"] for i in taken}
+    taken_files = {i["file_name"] for i in taken}
     pool = sorted((c for c in cands if c.image_id not in taken_ids and c.file_name not in taken_files),
                   key=lambda c: c.image_id)
     if len(pool) < n_test:
-        raise ValueError(f"only {len(pool)} eligible val2014 images outside the val subset, need {n_test}")
+        raise ValueError(f"only {len(pool)} eligible val2014 images outside the excluded sets, need {n_test}")
     chosen = sorted(random.Random(seed).sample(pool, n_test), key=lambda c: c.image_id)
     images = [{"image_id": c.image_id, "file_name": c.file_name} for c in chosen]
     assert_disjoint([], val_images, images, names=("train", "val", "test"))
-    return {"split": "test", "source": "val2014", "seed": seed, "n": len(images),
+    for name, other in exclude.items():
+        assert_disjoint(other, images, names=(name, "test"))
+    # "meta" repeats the split because spatial-captioning, which shares test manifests, reads meta.split
+    return {"meta": {"split": "test"}, "split": "test", "source": "val2014", "seed": seed, "n": len(images),
             "pool_size": len(pool), "n_eligible": stats["n_eligible"], "annotations_sha256": annotations_sha256,
             "filter_config": {k: v for k, v in asdict(cfg).items() if k not in ("n_train", "n_val", "seed")},
             "images": images}

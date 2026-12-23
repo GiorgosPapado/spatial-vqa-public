@@ -14,7 +14,11 @@ A. Doumanoglou and D. Zarpalas, "SADAMB: Advancing Spatially-Aware Vision-Langua
 Metrics, and Benchmarks", *Computers* 2025, 14(10), 413, <https://doi.org/10.3390/computers14100413>. The relation
 rules are re-implemented, and the detector and depth model differ, so results are not comparable with the paper's.
 
-## Results (2026-12-18)
+## Results (2026-12-23, test v2)
+
+The same recipe as below, scored once on a new, larger test sample (823 images with labels, 5,907 pairs), mean of three training seeds: **macro EM 0.525** (95% CI 0.508-0.541) against rule labels. The question-only baseline is 0.318. The difference from 0.545 below comes from the test sample, not from a model change: the same checkpoint scores 0.524 here. Details: `docs/evaluation/results-2026-12-23.md`.
+
+## Results (2026-12-18, test v1)
 
 Model: `Salesforce/blip-vqa-base`, vision encoder frozen, fp16, 5 epochs, one RTX 3060 12 GB (about 45 min of training).
 Data: COCO images; 44,485 train / 6,853 val / 2,366 test question-answer pairs (6,212 / 890 / 339 images).

@@ -178,3 +178,16 @@ def test_select_test_cli_writes_manifest(tmp_path, monkeypatch):
     m = json.loads(out.read_text(encoding="utf-8"))
     assert m["seed"] == 42 and len(m["images"]) == 20 and len(m["annotations_sha256"]) == 64
     assert not {i["image_id"] for i in m["images"]} & {i["image_id"] for i in val}
+
+    second = tmp_path / "splits" / "t2.json"
+    args = ["select-test", "--annotations-dir", str(ann), "--val-subset", str(tmp_path / "val.json")]
+    args += ["--n-test", "20", "--exclude-manifest", str(out), "--out", str(second)]
+    assert main(args) == 0
+    m2 = json.loads(second.read_text(encoding="utf-8"))
+    assert not {i["image_id"] for i in m2["images"]} & {i["image_id"] for i in m["images"]}
+    assert [(e["name"], e["n"], len(e["sha256"])) for e in m2["excluded_manifests"]] == [("splits/t.json", 20, 64)]
+    before = second.read_bytes()
+    with pytest.raises(SystemExit, match="never overwritten"):
+        main(args)
+    assert second.read_bytes() == before
+    cfgmod.get_settings.cache_clear()

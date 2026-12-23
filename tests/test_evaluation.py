@@ -1,5 +1,6 @@
 """Phase 4: normalisation, baselines, bootstrap, evaluate/infer end to end on a tiny random BLIP (CPU, no downloads)."""
 
+import hashlib
 import json
 import zlib
 
@@ -112,6 +113,8 @@ pytest.importorskip("transformers")
 PIL_Image = pytest.importorskip("PIL.Image")
 
 from spvqa.cli import main  # noqa: E402
+from spvqa.config import get_settings  # noqa: E402
+from spvqa.data.near_dup import TEST_AGAINST  # noqa: E402
 from spvqa.evaluation.generate import generate_answers, resolve_device  # noqa: E402
 from test_train_cli import FakeProcessor, FakeTokenizer  # noqa: E402
 from tiny_blip import tiny_model  # noqa: E402
@@ -251,6 +254,64 @@ def test_test_split_needs_explicit_request_and_is_scored_once(env):
     assert main(ev_args(env, "test", out, "--split", "test", "--allow-test", "--force")) == 0
     uses = json.loads(marker.read_text(encoding="utf-8"))["uses"]
     assert [u["forced"] for u in uses] == [False, True]
+
+
+def test_the_test_use_is_recorded_before_any_result_file(env, monkeypatch):
+    from spvqa.evaluation import run
+
+    def fail(*a, **k):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(run, "_write_result", fail)
+    args = ev_args(env, "test", env["tmp"] / "run", "--split", "test", "--allow-test")
+    with pytest.raises(OSError, match="disk full"):
+        main(args)
+    uses = json.loads(next(env["tmp"].glob("test_scored_*.json")).read_text(encoding="utf-8"))["uses"]
+    assert len(uses) == 1
+    with pytest.raises(PermissionError, match="already scored"):
+        main(args)
+
+
+def test_several_checkpoints_use_test_once_without_the_excluded_images(env, monkeypatch, request):
+    other = env["tmp"] / "run2" / "ck"
+    other.mkdir(parents=True)
+    listed = env["manifests"]["test"].with_name("spvqa_near_dup_test_manifest.json")
+    sha = hashlib.sha256(env["manifests"]["test"].read_bytes()).hexdigest()
+    root = env["tmp"] / "root"
+    monkeypatch.setenv("SPATIAL_DATA_ROOT", str(root))
+    get_settings.cache_clear()
+    request.addfinalizer(get_settings.cache_clear)
+    against = []
+    for name in TEST_AGAINST:
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text(name, encoding="utf-8")
+        against.append({"sha256": hashlib.sha256(name.encode()).hexdigest()})
+    meta = {"version": "phash64-v1", "n_images": {"test": 2}, "input_sha256": {"test": sha}}
+    meta |= {"max_distance": 6, "against": against}
+
+    def write_list(**changed):
+        body = {"meta": meta | changed, "exclude": [{"split": "test", "file_name": "x1.jpg"}]}
+        listed.write_text(json.dumps(body), encoding="utf-8")
+
+    write_list()
+    out = env["tmp"] / "out"
+    args = ev_args(env, "test", out, "--split", "test", "--allow-test", "--checkpoint", str(other))
+    with pytest.raises(ValueError, match="--exclude-list"):
+        main(args)
+    for changed, message in (({"max_distance": 4}, "max_distance"), ({"against": against[1:]}, "not compared")):
+        write_list(**changed)
+        with pytest.raises(ValueError, match=message):
+            main([*args, "--exclude-list", str(listed)])
+    write_list()
+    assert not out.exists() and not list(env["tmp"].glob("test_scored_*.json"))
+    assert main([*args, "--exclude-list", str(listed)]) == 0
+    result = json.loads((out / "eval.json").read_text(encoding="utf-8"))
+    assert set(result["checkpoints"]) == {f"{env['tmp'].name}-ck", "run2-ck"}
+    for label, one in result["checkpoints"].items():
+        assert one["n_pairs"] == 3 and one["exclusion"]["n_pairs_excluded"] == 3
+        assert (out / label / "predictions_test.jsonl").is_file()
+    uses = json.loads(next(env["tmp"].glob("test_scored_*.json")).read_text(encoding="utf-8"))["uses"]
+    assert len(uses) == 1 and len(uses[0]["checkpoints"]) == 2
 
 
 def test_split_label_mismatch_is_refused(env):

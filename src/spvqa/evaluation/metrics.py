@@ -128,6 +128,88 @@ def score_by_completeness(records: list[dict], preds: list[str], n_boot: int = 1
     return out
 
 
+_INT = re.compile(r"-?\d+")
+
+
+def where_clauses_of(answer: str) -> list[str]:
+    """Clauses of a 'where' answer ('To the left of the bowl and above the plate.'), normalised, in order."""
+    t = normalise_answer(answer)
+    return [c for c in t.split(" and ") if c] if t else []
+
+
+def items_of(answer: str) -> list[str]:
+    """Items of a 'what is there' answer ('A cup, 2 bowls.'), normalised, in order."""
+    t = normalise_answer(answer)
+    return [c.strip() for c in t.split(",") if c.strip()] if t else []
+
+
+def _overlap_f1(pred: Counter, gold: Counter) -> float:
+    n_p, n_g = sum(pred.values()), sum(gold.values())
+    if not n_p and not n_g:
+        return 1.0
+    hit = sum((pred & gold).values())
+    if not hit:
+        return 0.0
+    p, r = hit / n_p, hit / n_g
+    return 2 * p * r / (p + r)
+
+
+def _bag(kind: str, text: str) -> Counter:
+    """where -> set of clauses (duplicates collapse); what_is_there -> multiset of items."""
+    if kind == "where":
+        return Counter(set(where_clauses_of(text)))
+    return Counter(items_of(text))
+
+
+def set_match(kind: str, pred: str, gold: str) -> bool:
+    """Order-insensitive equality: clause sets for 'where', item multisets for 'what_is_there'."""
+    return _bag(kind, pred) == _bag(kind, gold)
+
+
+def set_f1(kind: str, pred: str, gold: str) -> float:
+    """Clause-set F1 for 'where', item F1 for 'what_is_there'. Both empty counts as 1.0."""
+    return _overlap_f1(_bag(kind, pred), _bag(kind, gold))
+
+
+def count_error(pred: str, gold: str) -> int | None:
+    """|pred - gold| for count answers ('3.'); None when the prediction has no integer."""
+    p, g = _INT.search(str(pred)), _INT.search(str(gold))
+    if p is None or g is None:
+        return None
+    return abs(int(p.group()) - int(g.group()))
+
+
+def extra_metrics(records: list[dict], preds: list[str]) -> dict[str, Any]:
+    """ADDITIONAL metrics, never a replacement for EM (see score): per type 'where' / 'what_is_there' the strict
+    EM, the order-insensitive set-EM and the mean F1; per count type the mean absolute error and the number of
+    predictions without a number (left out of the MAE)."""
+    acc: dict[str, dict[str, float]] = {}
+    for rec, pred in zip(records, preds, strict=True):
+        t = rec["type"]
+        cell = acc.setdefault(t, {"n": 0, "em": 0, "set_em": 0, "f1": 0.0, "abs_err": 0, "n_num": 0})
+        cell["n"] += 1
+        if t in ("where", "what_is_there"):
+            cell["em"] += is_match(pred, rec["answer"])
+            cell["set_em"] += set_match(t, pred, rec["answer"])
+            cell["f1"] += set_f1(t, pred, rec["answer"])
+        elif t in ("count_class", "count_total"):
+            err = count_error(pred, rec["answer"])
+            if err is not None:
+                cell["abs_err"] += err
+                cell["n_num"] += 1
+    out: dict[str, Any] = {}
+    for t, c in sorted(acc.items()):
+        if t in ("where", "what_is_there"):
+            out[t] = {"n": c["n"], "em": c["em"] / c["n"], "set_em": c["set_em"] / c["n"], "f1": c["f1"] / c["n"]}
+        elif t in ("count_class", "count_total"):
+            out[t] = {
+                "n": c["n"],
+                "mae": c["abs_err"] / c["n_num"] if c["n_num"] else None,
+                "n_unparsable": c["n"] - c["n_num"],
+            }
+    return out
+
+
 class Baselines:
     """Answer predictors fitted on train qa only. None of them sees an image.
     majority_global: the most common train answer. majority_per_type: the most common one of the question's type.

@@ -150,3 +150,16 @@ def test_select_test_is_seeded_disjoint_from_val_and_records_provenance(cfg):
         select_test(coco, val, 10_000, 42, cfg)
     with pytest.raises(ValueError, match="val2014"):
         select_test(make_coco("train", 10, 1, 1000), val, 2, 42, cfg)
+
+
+def test_select_test_excludes_earlier_manifests(cfg):
+    coco = make_coco("val", 120, 11, 500000)
+    val = select_split(coco, "val", 20, cfg)["images"]
+    v1 = select_test(coco, val, 30, 42, cfg)
+    other = select_test(coco, val, 10, 7, cfg)["images"]
+    exclude = {"splits/v1.json": v1["images"], "manifests/v1.json": other}
+    v2 = select_test(coco, val, 30, 42, cfg, exclude=exclude)
+    taken = {i["image_id"] for i in [*val, *v1["images"], *other]}
+    assert v2["n"] == 30 and not {i["image_id"] for i in v2["images"]} & taken
+    assert v2["pool_size"] == v1["pool_size"] - len(taken - {i["image_id"] for i in val})
+    assert v2["meta"]["split"] == "test"
