@@ -18,6 +18,27 @@ rules are re-implemented, and the detector and depth model differ, so results ar
 
 The same recipe as below, scored once on a new, larger test sample (823 images with labels, 5,907 pairs), mean of three training seeds: **macro EM 0.525** (95% CI 0.508-0.541) against rule labels. The question-only baseline is 0.318. The difference from 0.545 below comes from the test sample, not from a model change: the same checkpoint scores 0.524 here. Details: `docs/evaluation/results-2026-12-23.md`.
 
+### The three trained checkpoints
+
+One recipe, three training seeds, all scored once on test v2 with greedy decoding. They are not distributed with this repository.
+
+| Seed | macro EM | 95% CI |
+|---|---|---|
+| 42 | 0.524 | 0.507-0.541 |
+| 43 | 0.530 | 0.512-0.547 |
+| 44 | 0.520 | 0.501-0.537 |
+
+| Question type | exact match (mean of seeds) |
+|---|---|
+| count_class | 0.79 |
+| what_relation | 0.74 |
+| yes_no | 0.74 |
+| count_total | 0.47 |
+| what_is_there | 0.28 |
+| where | 0.12 |
+
+What they cannot do: tell left from right. Yes/no questions about left or right score 0.51 and 0.50, which is chance, and `where` answers involving left or right are almost never matched. All numbers are agreement with rule labels that a hand check found often wrong (60 of 100 `where` / yes-no labels passed strictly), so they are not real-world accuracy.
+
 ## Results (2026-12-18, test v1)
 
 Model: `Salesforce/blip-vqa-base`, vision encoder frozen, fp16, 5 epochs, one RTX 3060 12 GB (about 45 min of training).
