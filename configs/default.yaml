@@ -77,6 +77,15 @@ subset:   # annotation-only selection, see src/*/data/subset.py; weights and tar
   w_geom: 1.0
   w_quality: 0.2
   geometry_targets: {left_right: 0.5, above_below: 0.4, overlap: 0.35, same_class: 0.25}   # untuned defaults
+subset_expand:   # R3 add-on selection (select-subset --exclude-manifest); `subset` above stays as it is for val/test
+  max_instances: 10        # new train images and the val slice only (D1)
+  train_salt: addon_mi10   # order of the added images
+  val_slice_n: 500         # val slice of busy scenes (D19)
+  val_slice_min_instances: 7
+  val_slice_salt: val_mi10
+  pilot_n: 200             # first N of the added images, written as a second manifest
+raw_cache:   # shared raw detections written by spatial-captioning, read by diagnose-recovery
+  config_sha256: e36ec95e685f963ebe739ede803202d4f04cd014606bf8edab953ab385aa7b1f   # recorded at R0; a record with another value stops the run
 infer:
   rules_route: leftright   # leftright: left/right yes_no + what_relation and all 'where' go to the rules; spatial: all
                            # yes_no/where/what_relation; off: BLIP only. `infer --route` overrides per call.
@@ -85,3 +94,6 @@ qa:
   max_yesno_pairs: 2       # up to this many Yes and as many No per image
   require_relations: true
   counts_need_complete: true   # skip count questions when detected objects were dropped
+  unique_ignore: none      # dropped detections not counted against class uniqueness: none (QA format "1") |
+                           # low_score (format "2") | low_score_below_0.<n> (format "2", relabel only).
+                           # Keep none: format "2" failed the R1 hand check (2026-12-23)

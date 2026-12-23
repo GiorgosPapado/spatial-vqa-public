@@ -12,9 +12,9 @@ A relation that was not found is not treated as false (as in the labels): only t
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Mapping
 
-from .qa import QAConfig, _cap, scene_names, where_answer, where_clauses
+from .qa import QAConfig, _cap, counted_drops, scene_names, where_answer, where_clauses
 from .qa_parse import ParsedQuestion
 from .relations import INVERSE, Relation, RelationParams, Scene, SceneObject, Stack, contained
 from .text import display_name, with_article
@@ -70,9 +70,14 @@ def _detections(scene: Scene, name: str) -> list[dict[str, Any]]:
     return sorted(found, key=lambda d: d["uid"])
 
 
-def _resolve(scene: Scene, name: str) -> tuple[int | None, RuleAnswer | None]:
+def _resolve(
+    scene: Scene, name: str, cfg: QAConfig, scores: Mapping[int, float] | None
+) -> tuple[int | None, RuleAnswer | None]:
     """The uid of the unique, used object called `name`, or (None, why not)."""
     hits = _detections(scene, name)
+    if any(h["state"] == "used" for h in hits):  # same uniqueness rule as the labels (qa.unique_ignore)
+        counted = {d[0] for d in counted_drops(scene, cfg.unique_ignore, scores)}
+        hits = [h for h in hits if h["state"] == "used" or h["uid"] in counted]
     if not hits:
         detected = sorted({display_name(o.label) for o in scene.used} | {display_name(c) for _, c, _ in scene.dropped})
         return None, _refuse(scene, "not_detected", {"name": name, "detected_classes": detected})
@@ -100,11 +105,13 @@ def _warnings(scene: Scene) -> tuple[str, ...]:
     )
 
 
-def _answer_yes_no(scene: Scene, q: ParsedQuestion, params: RelationParams) -> RuleAnswer:
-    a, why = _resolve(scene, q.subject or "")
+def _answer_yes_no(
+    scene: Scene, q: ParsedQuestion, params: RelationParams, cfg: QAConfig, scores: Mapping[int, float] | None
+) -> RuleAnswer:
+    a, why = _resolve(scene, q.subject or "", cfg, scores)
     if why:
         return why
-    b, why = _resolve(scene, q.obj or "")
+    b, why = _resolve(scene, q.obj or "", cfg, scores)
     if why:
         return why
     by_uid = {o.uid: o for o in scene.used}
@@ -125,11 +132,11 @@ def _answer_yes_no(scene: Scene, q: ParsedQuestion, params: RelationParams) -> R
     return _refuse(scene, "no_relation_found", evidence)
 
 
-def _answer_where(scene: Scene, q: ParsedQuestion, cfg: QAConfig) -> RuleAnswer:
-    uid, why = _resolve(scene, q.subject or "")
+def _answer_where(scene: Scene, q: ParsedQuestion, cfg: QAConfig, scores: Mapping[int, float] | None) -> RuleAnswer:
+    uid, why = _resolve(scene, q.subject or "", cfg, scores)
     if why:
         return why
-    name, unique = scene_names(scene)
+    name, unique = scene_names(scene, cfg.unique_ignore, scores)
     obj = next(o for o in scene.used if o.uid == uid)
     clauses = where_clauses(scene, uid, name, unique)  # type: ignore[arg-type]
     evidence: dict[str, Any] = {"objects": [_obj_evidence(obj)], "clauses": clauses}
@@ -138,11 +145,13 @@ def _answer_where(scene: Scene, q: ParsedQuestion, cfg: QAConfig) -> RuleAnswer:
     return _answered(scene, where_answer(clauses, cfg.max_where_clauses), evidence)
 
 
-def _answer_what_relation(scene: Scene, q: ParsedQuestion) -> RuleAnswer:
-    anchor, why = _resolve(scene, q.obj or "")
+def _answer_what_relation(
+    scene: Scene, q: ParsedQuestion, cfg: QAConfig, scores: Mapping[int, float] | None
+) -> RuleAnswer:
+    anchor, why = _resolve(scene, q.obj or "", cfg, scores)
     if why:
         return why
-    name, _ = scene_names(scene)
+    name = {o.uid: display_name(o.label) for o in scene.used}
     obj = next(o for o in scene.used if o.uid == anchor)
     evidence: dict[str, Any] = {"objects": [_obj_evidence(obj)]}
     if not scene.complete:
@@ -158,14 +167,19 @@ def _answer_what_relation(scene: Scene, q: ParsedQuestion) -> RuleAnswer:
 
 
 def answer_from_scene(
-    scene: Scene, q: ParsedQuestion, params: RelationParams | None = None, cfg: QAConfig | None = None
+    scene: Scene,
+    q: ParsedQuestion,
+    params: RelationParams | None = None,
+    cfg: QAConfig | None = None,
+    scores: Mapping[int, float] | None = None,
 ) -> RuleAnswer:
-    """Rule answer for a yes_no / where / what_relation template question. Other question types raise ValueError."""
+    """Rule answer for a yes_no / where / what_relation template question. Other question types raise ValueError.
+    `scores` (dropped uid -> score) is needed only with a qa.unique_ignore score floor."""
     params, cfg = params or RelationParams(), cfg or QAConfig()
     if q.kind != "template" or q.qtype not in ANSWERABLE:
         raise ValueError(f"the rules answer only yes_no, where and what_relation templates, not {q.qtype!r}")
     if q.qtype == "yes_no":
-        return _answer_yes_no(scene, q, params)
+        return _answer_yes_no(scene, q, params, cfg, scores)
     if q.qtype == "where":
-        return _answer_where(scene, q, cfg)
-    return _answer_what_relation(scene, q)
+        return _answer_where(scene, q, cfg, scores)
+    return _answer_what_relation(scene, q, cfg, scores)

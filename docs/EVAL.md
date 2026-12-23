@@ -19,7 +19,11 @@ Status: one model evaluated on val and once on test (2026-12-18). The hand-check
   by `complete` (all / complete / incomplete scenes).
 - Baselines fitted on train `qa.jsonl` only: `majority_global`, `majority_per_type`, `question_only` (exact question,
   else type majority). No baseline sees an image.
-- Generation is greedy. BLIP `generate` ignores question padding (all-ones decoder mask) whereas training masks it, so
+- Generation is greedy unless `evaluate` is given `--num-beams N` (with `--length-penalty`) or `--end-bias D`: D is
+  subtracted from the score of `.` and `[SEP]` for where / what-is-there questions (recognised from the question text)
+  until the answer has its `.`. `eval.json` records `decoding`, and so does the test marker. Choose these on val only:
+  a forced test re-score with a decoding other than the recorded one is refused. Training validation and `infer` stay
+  greedy. BLIP `generate` ignores question padding (all-ones decoder mask) whereas training masks it, so
   questions are batched only with others of equal token length: no padding, same result as batch size 1.
 - Guards, enforced on the qa ROWS (not only on the manifests). qa `image_id` is the image file stem, matched against the
   manifest `file_name` stem (or the COCO id). With manifests given, every qa folder must carry `split` on all rows
@@ -29,6 +33,15 @@ Status: one model evaluated on val and once on test (2026-12-18). The hand-check
   marker `test_scored_<manifest sha256[:16]>.json` is written next to the test manifest, so a new `--out` does not
   reset it; `--force` scores again and logs every use. This is a guard against accidents, not tamper-proof: deleting
   the marker or editing the manifest defeats it.
+- Several checkpoints in one use of a split: repeat `--checkpoint`. Each gets `<out>/<run>-<folder>/eval.json` and
+  predictions, `<out>/eval.json` holds them all, nothing is written before all are scored, and the marker records one use.
+- Near-duplicates: `python -m spvqa near-dup --drop <split> <manifest> <images> --against <manifest> <images> --out <new list>`
+  (pHash, Hamming <= 6). `evaluate --exclude-list <list>` leaves those images out of the scored split (a test list is
+  bound to its manifest; a manifest with `spvqa_near_dup_<name>.json` next to it is not scored without one). `train`
+  takes `--exclude-list`, and repeated `--data`/`--images` of one label version; `evaluate` then takes the same folders
+  as repeated `--train-data` and the lists as `--train-exclude-list`. A test list must use distance 6 and have been
+  compared against train, val and both test v1 sets; `train` with several data folders requires, for every add-on
+  `--train-subset` manifest, a list built from it and compared against test v2, both test v1 sets, val and `val_mi10`.
 - Per-epoch validation during `train` (selection of `checkpoint_best/`): macro EM over question types on val, through the
   same `generate_answers`/`score` as `evaluate`; each `val_history` entry records the autocast `precision`.
   `train.val_max_images` (default null = all) caps the val images deterministically (seeded) and is recorded in

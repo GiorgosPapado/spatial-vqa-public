@@ -1,5 +1,6 @@
 """CLI-level train/resume test with a tiny random BLIP and a fake processor (no downloads)."""
 
+import hashlib
 import json
 import zlib
 
@@ -112,6 +113,52 @@ def test_resume_through_the_cli_continues_and_does_not_raise(setup):
     assert m["steps"] == 3 and m["epochs_done"] == 1
     assert m["loss_version"] == 2 and "full_config_sha256" in m and "git_commit" in m
     assert m["truncation_check"]["q_over_cap"] == 0
+
+
+def test_addon_folders_need_the_list_of_exactly_that_addon_manifest(setup):
+    from spvqa.data.near_dup import ADDON_AGAINST, BASE_TRAIN
+
+    tmp, cfg, data, imgs = setup
+    root = tmp / "root"
+    rows = [{**json.loads(x), "split": "train"} for x in (data / "qa.jsonl").read_text(encoding="utf-8").splitlines()]
+    (data / "qa.jsonl").write_text("\n".join(json.dumps(r) for r in rows), encoding="utf-8")
+    add = tmp / "add"
+    add.mkdir()
+    PIL_Image.new("RGB", (40, 40)).save(imgs / "add0.jpg")
+    (add / "qa.jsonl").write_text(json.dumps({**rows[0], "image_id": "add0"}), encoding="utf-8")
+    (add / "prepare_data.manifest.json").write_text("{}", encoding="utf-8")
+
+    def manifest(name, ids):
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        images = [{"image_id": i, "file_name": f"{i}.jpg"} for i in ids]
+        path.write_text(json.dumps({"images": images}), encoding="utf-8")
+        return path
+
+    base = manifest(BASE_TRAIN, ["im0", "im1", "im2"])
+    addon = manifest("work/addon.json", ["add0"])
+    pilot = manifest("work/pilot.json", ["p0"])
+    against = [
+        {"sha256": hashlib.sha256(manifest(n, [f"h{i}"]).read_bytes()).hexdigest()} for i, n in enumerate(ADDON_AGAINST)
+    ]
+
+    def exclusions(name, source, compared):
+        meta = {"version": "phash64-v1", "max_distance": 6, "n_images": {"train": 1}, "against": compared}
+        meta["input_sha256"] = {"train": hashlib.sha256(source.read_bytes()).hexdigest()}
+        (tmp / name).write_text(json.dumps({"meta": meta, "exclude": []}), encoding="utf-8")
+        return ["--exclude-list", str(tmp / name)]
+
+    args = train_args(cfg, data, imgs, tmp / "run", "--data", str(add), "--images", str(imgs), "--max-steps", "1")
+    args += ["--train-subset", str(base), "--train-subset", str(addon)]
+    for extra, message in (
+        ([], "no --exclude-list was built from"),
+        (exclusions("pilot.json", pilot, against), "no --exclude-list was built from"),
+        (exclusions("short.json", addon, against[:-1]), "not compared against"),
+    ):
+        with pytest.raises(ValueError, match=message):
+            main([*args, *extra])
+    assert main([*args, *exclusions("full.json", addon, against)]) == 0
+    assert len(json.loads((tmp / "run" / "metrics.json").read_text())["train_sources"]["data_manifest_sha256"]) == 2
 
 
 def test_resume_refuses_a_changed_lr(setup):

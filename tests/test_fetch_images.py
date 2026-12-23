@@ -138,6 +138,16 @@ def test_fetch_split_writes_hash_manifest_and_reports_failures(tmp_path):
     assert res["ok"] == 1 and len(urls) == 1 and urls[0].endswith(bad)
 
 
+def test_main_test_folder_override(tmp_path, monkeypatch):
+    seen = []
+    monkeypatch.setattr(fi, "fetch_split", lambda m, f: seen.append((m, f)) or {"requested": 0, "ok": 0, "failed": {}})
+    args = ["--root", str(tmp_path), "--splits", "test"]
+    assert fi.main(args) == 0
+    assert fi.main([*args, "--test-manifest", "m.json", "--test-folder", str(tmp_path / "v2")]) == 0
+    assert [f for _, f in seen] == [tmp_path / "images" / "test2014", tmp_path / "v2"]
+    assert seen[1][0] == Path("m.json")
+
+
 def test_coco_source_folder():
     assert fi.coco_source_folder("COCO_train2014_000000000009.jpg") == "train2014"
     assert fi.coco_source_folder(NAME) == "val2014"

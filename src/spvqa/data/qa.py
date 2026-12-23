@@ -26,12 +26,54 @@ Fixes of known ground-truth issues:
 from __future__ import annotations
 
 import random
+import re
 from collections import Counter
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Mapping
 
 from .relations import INVERSE, PHRASE, RELATIONS, RULES_VERSION, Scene
 from .text import display_name, plural, with_article
+
+# VQA-only label format version (the shared RULES_VERSION is about relations). "1": a class is unique only if it was
+# detected exactly once, dropped detections included (qa.unique_ignore: none). "2": low_score drops are not counted
+# (all of them, or with low_score_below_<f> only those scoring under f). Records of version "1" carry no key.
+QA_FORMAT_VERSION = "2"
+_FLOOR = re.compile(r"low_score_below_(0\.\d+)")
+
+
+def format_version(unique_ignore: str) -> str:
+    return "1" if unique_ignore == "none" else QA_FORMAT_VERSION
+
+
+def score_floor(unique_ignore: str) -> float | None:
+    """The floor of 'low_score_below_<f>', None for 'none' / 'low_score'. Any other value raises ValueError."""
+    if unique_ignore in ("none", "low_score"):
+        return None
+    if m := _FLOOR.fullmatch(unique_ignore):
+        return float(m.group(1))
+    raise ValueError(f"qa.unique_ignore must be none, low_score or low_score_below_0.<n>, not {unique_ignore!r}")
+
+
+def require_online_rule(unique_ignore: str, who: str) -> None:
+    """`prepare-data` and `infer` refuse score floors before doing any work: a floor needs the scores of dropped
+    detections, and the floors below 0.6 were not accepted after the R1 hand check. `relabel` keeps them, to
+    reproduce the R1 report."""
+    if score_floor(unique_ignore) is not None:
+        raise ValueError(
+            f"{who}: qa.unique_ignore {unique_ignore!r} is not supported (rejected after the R1 hand check, "
+            "docs/evaluation/uniqueness-r1-handcheck-2026-12-23.md); set qa.unique_ignore: none"
+        )
+
+
+def check_same_label_version(rows_by_name: Mapping[str, list[dict]]) -> None:
+    """Raise unless every record of every row set has the same QA format version and uniqueness rule (records
+    without the keys are format "1", unique_ignore none)."""
+    found = {
+        name: sorted({(r.get("qa_format_version", "1"), r.get("unique_ignore", "none")) for r in rows})
+        for name, rows in rows_by_name.items()
+    }
+    if len({v for versions in found.values() for v in versions}) > 1:
+        raise ValueError(f"label versions differ (qa_format_version, unique_ignore): {found}; never mix them")
 
 
 @dataclass(frozen=True)
@@ -40,6 +82,10 @@ class QAConfig:
     max_yesno_pairs: int = 2  # up to this many 'Yes' and as many 'No' per image
     require_relations: bool = True  # like the original: images without any caption sentence give no QA
     counts_need_complete: bool = True
+    unique_ignore: str = "none"  # dropped detections that do not count against class uniqueness
+
+    def __post_init__(self) -> None:
+        score_floor(self.unique_ignore)
 
     @classmethod
     def from_config(cls, cfg: dict[str, Any] | None) -> QAConfig:
@@ -51,11 +97,33 @@ def _cap(text: str) -> str:
     return text[:1].upper() + text[1:]
 
 
-def scene_names(scene: Scene) -> tuple[dict[int, str], dict[int, str]]:
-    """(display name of every used object, the subset whose class was seen exactly once among ALL detections,
-    dropped ones included). Shared by build_qa and the rule answerer (qa_answer)."""
+def counted_drops(
+    scene: Scene, unique_ignore: str = "none", scores: Mapping[int, float] | None = None
+) -> list[tuple[int, str, str]]:
+    """The dropped detections that still count against class uniqueness. `scores` (uid -> detector score of the
+    dropped detections) is needed only for a score floor: a Scene does not keep them."""
+    floor = score_floor(unique_ignore)
+    if unique_ignore == "none":
+        return list(scene.dropped)
+    if floor is None:
+        return [d for d in scene.dropped if d[2] != "low_score"]
+    low = [uid for uid, _, why in scene.dropped if why == "low_score"]
+    if low and (scores is None or any(uid not in scores for uid in low)):
+        raise ValueError(
+            f"qa.unique_ignore {unique_ignore} needs the scores of the dropped detections (raw records); "
+            "only meta written by `relabel --source raw` has them"
+        )
+    return [d for d in scene.dropped if not (d[2] == "low_score" and scores[d[0]] < floor)]  # type: ignore[index]
+
+
+def scene_names(
+    scene: Scene, unique_ignore: str = "none", scores: Mapping[int, float] | None = None
+) -> tuple[dict[int, str], dict[int, str]]:
+    """(display name of every used object, the subset whose class was seen exactly once among the used objects and
+    the counted dropped detections). Shared by build_qa and the rule answerer (qa_answer)."""
     name = {o.uid: display_name(o.label) for o in scene.used}
-    seen_total = Counter(list(name.values()) + [display_name(lab) for _, lab, _ in scene.dropped])
+    drops = counted_drops(scene, unique_ignore, scores)
+    seen_total = Counter(list(name.values()) + [display_name(lab) for _, lab, _ in drops])
     return name, {uid: n for uid, n in name.items() if seen_total[n] == 1}
 
 
@@ -72,12 +140,17 @@ def where_answer(clauses: list[str], max_clauses: int) -> str:
     return _cap(" and ".join(clauses[:max_clauses])) + "."
 
 
-def build_qa(scene: Scene, image_id: str, seed: int, cfg: QAConfig | None = None) -> list[dict]:
+def build_qa(
+    scene: Scene, image_id: str, seed: int, cfg: QAConfig | None = None, scores: Mapping[int, float] | None = None
+) -> list[dict]:
     cfg = cfg or QAConfig()
     if not scene.used or (cfg.require_relations and not (scene.relations or scene.solo)):
         return []
     rng = random.Random(seed)
-    name, unique = scene_names(scene)
+    name, unique = scene_names(scene, cfg.unique_ignore, scores)
+    version = {}
+    if cfg.unique_ignore != "none":  # absent = format version "1": its records stay byte-identical
+        version = {"qa_format_version": format_version(cfg.unique_ignore), "unique_ignore": cfg.unique_ignore}
     used_counts = Counter(name.values())
     qa: list[tuple[str, str, str]] = []  # (type, question, answer)
 
@@ -130,6 +203,7 @@ def build_qa(scene: Scene, image_id: str, seed: int, cfg: QAConfig | None = None
             "complete": scene.complete,
             "language": "en",
             "rule_version": RULES_VERSION,
+            **version,
         }
         for t, q, a in qa
     ]
@@ -137,6 +211,7 @@ def build_qa(scene: Scene, image_id: str, seed: int, cfg: QAConfig | None = None
 
 def emit_qa(cfg: QAConfig | None = None):
     """Returns the assemble() hook with the config bound."""
+    require_online_rule((cfg or QAConfig()).unique_ignore, "prepare-data")
 
     def emit(scene: Scene, image_id: str, seed: int) -> list[dict]:
         return build_qa(scene, image_id, seed, cfg)
