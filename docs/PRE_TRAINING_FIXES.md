@@ -1,5 +1,7 @@
 # Pre-training fixes: spatial-vqa
 
+Historical review from before the first training run. "The handover" below is a working note that has been removed; what is still valid is in [TRAINING.md](TRAINING.md) and [DECISIONS.md](DECISIONS.md).
+
 Written 2026-12-12 from a static review of branch `training-handover` (`py_compile` passed on `training/*.py` and `cli.py`; pytest not run). Line numbers are from that commit; re-check before editing. Work on a new branch off `training-handover`. The sibling repo `spatial-captioning` shares the data code (`subset.py`, `detect.py`, `depth.py`, `relations.py`, `assemble.py`); keep fixes to shared code identical in both, and see its `docs/PRE_TRAINING_FIXES.md`.
 
 ## Context
@@ -8,7 +10,7 @@ Written 2026-12-12 from a static review of branch `training-handover` (`py_compi
 - Data: COCO 2014, public. One data root for both spatial repos (`SPATIAL_DATA_ROOT`):
   1. Annotations (253 MB): http://images.cocodataset.org/annotations/annotations_trainval2014.zip; put `instances_train2014.json`, `instances_val2014.json` in `<root>\annotations\`.
   2. `python -m spvqa select-subset` (seeded; chose 18,570 train images on the old PC).
-  3. Fetch only those images (~3-4 GB, estimated) with `fetch_images.py` from `docs/TRAINING_HANDOVER.md` (after fix 6).
+  3. Fetch only those images (~3-4 GB, estimated) with `scripts/fetch_images.py` (after fix 6).
   4. `prepare-data` per split into separate output folders. Labels are regenerated with Mask R-CNN + ZoeDepth; they will not match the old YOLO-based pairs (original notebooks only in `_archive/` on the old PC). Do not compare numbers with the old pipeline.
 
 ## Owner decisions (2026-12-12)
