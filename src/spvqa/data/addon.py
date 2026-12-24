@@ -1,4 +1,4 @@
-"""R3 add-on selection (docs/plans/reach-070-macro-em.md, D8/D16/D19; `select-subset --exclude-manifest`).
+"""R3 add-on selection (docs/DECISIONS.md, D8/D16/D19; `select-subset --exclude-manifest`).
 
 Annotation-only, writes new files only. The existing train selection stays fixed and every other eligible train2014
 image at `subset_expand.max_instances` is added: no multiset cap, no layout dedup, no class cap, no n_train. A val

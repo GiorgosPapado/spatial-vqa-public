@@ -27,7 +27,7 @@ train:
   smoke_images: 50
   smoke_epochs: 1
   # full-run scale: untuned default
-  recipe: optimized        # original_style | optimized, see docs/TRAINING_HANDOVER.md (smoke run)
+  recipe: optimized        # original_style | optimized, see docs/TRAINING.md
   seed: null               # null = top-level seed
   epochs: 1
   lr: 4.0e-5               # as in the original

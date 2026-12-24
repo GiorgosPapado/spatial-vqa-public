@@ -1,6 +1,6 @@
 # Left/right router: rules-check on val (2026-12-18)
 
-Plan: `docs/plans/leftright-router.md`, Phase 3. Everything below is **agreement with rule labels, not accuracy**: the
+Design: `docs/EVAL.md`, 'Hybrid `infer`'. Everything below is **agreement with rule labels, not accuracy**: the
 rule answers and the labels come from the same rules (`RULES_VERSION` "2") over the same stored scenes.
 
 ## What was run

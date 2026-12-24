@@ -1,4 +1,4 @@
-"""R5, experiment lr-relax-1 (docs/plans/reach-070-macro-em.md, D3/D13/D18): how many more left/right object pairs
+"""R5, experiment lr-relax-1 (docs/DECISIONS.md, D3/D13/D18): how many more left/right object pairs
 looser thresholds would admit, computed from stored val meta, and a seeded sheet of newly admitted pairs for the
 hand check. Val only, CPU only. It writes no labels, changes no rule (the both-edges condition stays in
 relations.directed_relations) and judges nothing. PIL is imported only when rendering.

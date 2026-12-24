@@ -1,4 +1,4 @@
-"""R1 report (docs/plans/reach-070-macro-em.md): uniqueness floors on relabelled val folders (command
+"""R1 report (docs/DECISIONS.md): uniqueness floors on relabelled val folders (command
 `uniqueness-report`): counts against the current labels, rules-check parity, raw-built against meta-built files, and
 the seeded hand-check sheet with one rendered image per question (D18). Val only. Nothing is judged here.
 PIL is imported only when rendering; nothing runs at import time."""

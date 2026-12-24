@@ -4,9 +4,9 @@ Planned work, not results. Nothing here has been run unless the README says so.
 
 ## Where things stand
 
-Test macro exact match is 0.545, well above the text-only baseline (0.301). Left/right is at chance after four
-training attempts, `where` scores 0.10 and `what_is_there` 0.32. The test set has been used once, so judge every
-change below on val, and draw a new test split before reporting a new held-out number.
+Test v2 macro exact match is 0.525, against 0.318 for question text alone. Left/right is at chance after four more
+training runs, `where` scores 0.12 and `what_is_there` 0.28. Both test splits have been used, so judge every change
+below on val, and draw a new test split before reporting a new held-out number.
 
 ## Next step: overfit test for left/right
 
@@ -22,21 +22,21 @@ Question: can the model learn left/right from a few hundred images at all? Needs
 
 ## 1. Left/right
 
-- Check whether the answer changes when the image is mirrored, and whether the two named objects are attended to.
+- Train on each image together with its mirrored copy. Mirroring alone changes only 11-16% of the left/right answers
+  today, where about 100% is right.
+- Check whether the model attends to the two named objects.
 - Try an input that carries position: detected boxes, coordinate channels or region features. Report it as a
   separate system, since it sees part of what made the labels.
 - Keep the hybrid rule route as the default until a model beats it on a hand-checked set.
 
 ## 2. Compound answers (`where`, `what_is_there`)
 
-- Score them as sets of facts as well as exact match, so a reordered or partial answer gets partial credit.
 - Split compound questions into several single-fact questions and compare.
 
 ## 3. Labels and evaluation
 
 - Have a person re-judge the 40-answer hand check, then grow it into a hand-labelled set.
 - Re-tune the thresholds for this detector and depth model against that set.
-- Run the main configuration with several seeds and report the spread.
 - Compare against an off-the-shelf vision-language model on the same val questions.
 
 ## 4. Make it usable for yourself

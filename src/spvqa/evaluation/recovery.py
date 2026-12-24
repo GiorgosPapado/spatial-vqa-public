@@ -1,4 +1,4 @@
-"""R0 recovery diagnosis (docs/plans/reach-070-macro-em.md, 2026-12-21 update; command `diagnose-recovery`).
+"""R0 recovery diagnosis (docs/DECISIONS.md; command `diagnose-recovery`).
 
 Read-only on the data root: annotations, the existing selection, meta of qa_train / qa_val, the shared raw records
 and the val predictions. Nothing is fetched and no selection file is written. The test split is never read: only
