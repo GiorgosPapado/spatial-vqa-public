@@ -1,13 +1,15 @@
 # Evaluation plan: spatial-vqa
 
-Status: one model evaluated on val and once on test (2026-12-18). The hand-checked set is not built yet.
+Status: evaluated on val, once on test v1 (2026-12-18) and once on test v2 (2026-12-23, three seeds). Both test splits are
+spent. Small hand checks by one AI judge exist; no person has checked the labels yet.
 
 - Held-out COCO val images only; split manifest must show no overlap with training images.
 - Ground truth: the same rules (measures agreement with rule-based labels, not truth) plus a small hand-checked
   set (not built yet), labels flagged by who produced them.
 - Reported: per-relation accuracy with bootstrap CIs, always-"right" baseline, majority-answer baseline,
   exact match; out-of-template inputs reported as out-of-distribution.
-- Results: see `evaluation/results-2026-12-18.md` (agreement with rule labels, not real-world accuracy).
+- Results: see `evaluation/results-2026-12-23.md`, and `evaluation/results-2026-12-18.md` for the first run (agreement with
+  rule labels, not real-world accuracy). Codes such as R1 or D18 in the reports are explained in `DECISIONS.md`.
 
 ## Commands (implemented)
 
