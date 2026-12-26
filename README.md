@@ -1,5 +1,11 @@
 # spatial-vqa
 
+- **Goal:** Find out if a small vision-language model can learn where objects are in a photo from rule-made labels.
+- **What I did:** Built the labels, trained the model with three seeds and scored it once on a held-out test set.
+- **Result:** 0.525 exact match, against 0.318 without seeing the image. Left and right stayed at chance.
+- **Not included:** Human-checked labels, ONNX export.
+- **Finished:** 26 December 2026
+
 A fine-tuned vision-language model (BLIP) that answers questions about where objects are in a photo, such as "Is the
 cup above the table?" or "How many chairs are there?". The repository covers the whole path: choosing images, making
 labels, training, scoring, and a command that answers questions about your own image.
@@ -108,7 +114,7 @@ and its report.
 - `where` and `what_is_there` need long answers to match word for word, so exact match is harsh there.
 - `count_class` was only slightly above its majority baseline in the first run.
 - Both test sets are used up. A new held-out number needs a new test set.
-- `export-onnx` is a stub. Next steps are in the [roadmap](docs/ROADMAP.md).
+- `export-onnx` is a stub. The [roadmap](docs/ROADMAP.md) lists ideas that were not built.
 
 ## Repository layout
 
@@ -126,6 +132,8 @@ Nothing loads at import time, random steps are seeded, and data, runs and weight
 
 ## Relation to prior work
 
+This is a personal project, not affiliated with or endorsed by any organisation.
+
 This is an independent extension of the pipeline described in G. Papadopoulos, P. Drakoulis, A. Ntovas,
 A. Doumanoglou and D. Zarpalas, "SADAMB: Advancing Spatially-Aware Vision-Language Modeling Through Datasets,
 Metrics, and Benchmarks", *Computers* 2025, 14(10), 413, <https://doi.org/10.3390/computers14100413>. The relation
@@ -140,3 +148,8 @@ rules are re-implemented, and the detector and depth model differ, so results ar
   the Flickr Terms of Use.
 - torchvision: code BSD-3-Clause. Its README says pretrained weights may carry terms derived from their training data,
   and that checking permission for your use is your responsibility.
+
+## Finished
+
+Finished on 26 December 2026. No further work is planned.
+Known limits: see [Limits](#limits).
